@@ -67,6 +67,7 @@ async def ask_question(
             had_error = False
             error_type = None
             metrics_data = {}
+            usage = {"tokens_in": 0, "tokens_out": 0, "estimated_cost_usd": 0.0}
             response_time_ms = int((time.perf_counter() - answer_started) * 1000)
         else:
             rag_result = rag_pipeline.ask(
@@ -82,6 +83,7 @@ async def ask_question(
             response_time_ms = rag_result.get("response_time_ms", 0)
             had_error = bool(rag_result.get("error"))
             error_type = classify_error(rag_result.get("error"))
+            usage = rag_result.get("usage") or {"tokens_in": 0, "tokens_out": 0, "estimated_cost_usd": 0.0}
             # Extract metrics data (internal, not returned to user)
             metrics_data = rag_result.get("_metrics_data", {})
 
@@ -127,6 +129,9 @@ async def ask_question(
             source_count=len(sources),
             low_confidence=(not had_error) and is_low_confidence(answer_text, sources),
             message_id=str(message_id) if message_id else None,
+            tokens_in=usage.get("tokens_in", 0),
+            tokens_out=usage.get("tokens_out", 0),
+            estimated_cost_usd=usage.get("estimated_cost_usd", 0.0),
         )
 
         # Fire metrics computation as a background task (zero latency impact on user).

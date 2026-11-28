@@ -191,6 +191,7 @@ def client(fake_db, monkeypatch):
             "answer": "Employees get 12 days of leave [Leave Policy, Page 1]",
             "sources": [{"document_id": "doc-leave", "title": "Leave Policy", "page": 1, "snippet": "12 days"}],
             "response_time_ms": 1500,
+            "usage": {"tokens_in": 200, "tokens_out": 50, "estimated_cost_usd": 0.00003},
             "_metrics_data": {"candidate_docs_with_scores": [], "retrieved_docs_with_scores": []},
         }
 
@@ -222,6 +223,8 @@ def test_ask_miss_then_hit_logs_events(client, fake_db):
     events = fake_db.tables["query_events"]
     assert [e["cache_hit"] for e in events] == [False, True]
     assert all(e["user_role"] == "student" and e["source_count"] == 1 for e in events)
+    assert events[0]["tokens_in"] == 200 and events[0]["tokens_out"] == 50 and events[0]["estimated_cost_usd"] == 0.00003
+    assert events[1]["tokens_in"] == 0 and events[1]["tokens_out"] == 0 and events[1]["estimated_cost_usd"] == 0.0
 
 
 def test_cached_answer_not_shared_across_roles(client):

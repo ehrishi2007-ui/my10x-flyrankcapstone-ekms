@@ -40,6 +40,9 @@ def log_query_event(
     source_count: int = 0,
     low_confidence: bool = False,
     message_id: Optional[str] = None,
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    estimated_cost_usd: float = 0.0,
 ) -> None:
     row = {
         "message_id": message_id,
@@ -54,6 +57,9 @@ def log_query_event(
         "error_type": error_type,
         "source_count": int(source_count or 0),
         "low_confidence": bool(low_confidence),
+        "tokens_in": int(tokens_in or 0),
+        "tokens_out": int(tokens_out or 0),
+        "estimated_cost_usd": round(float(estimated_cost_usd or 0.0), 6),
     }
     try:
         supabase.table(TABLE).insert(row).execute()

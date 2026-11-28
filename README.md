@@ -19,17 +19,19 @@
 
 EKMS lets you upload your own PDFs, scanned documents, Word files, and images and turns them into a private AI assistant that understands roles and departments. It combines hybrid retrieval (dense vectors + BM25) with Google Gemini, and answers **only** from your verified documents. If the answer isn't in them, it says so instead of guessing.
 
-> **Project Origin & Capstone Submission:** EKMS originally started as an academic project (core Hybrid RAG Q&A, multi-modal Vision OCR ingestion, RBAC, and evaluation dashboard). The production operations layer—access-scoped `query_cache`, per-query & security audit logging (`query_events`, `audit_events`), `APScheduler` cron jobs, `ReportLab` PDF / HTML weekly digest reports with `matplotlib` charts, daily threshold alerts, Admin **Reports** UI, and the 58-test `pytest` suite—was added for the **FlyRank Backend AI Engineering Intern Capstone** (*Your 10x Solution* — see [My 10x Solution - Sai Jyothi Rishitha .P.md](My%2010x%20Solution%20-%20Sai%20Jyothi%20Rishitha%20.P.md)).
+> **Project Origin & Capstone Submission:** EKMS originally started as an academic project (core Hybrid RAG Q&A, multi-modal Vision OCR ingestion, RBAC, and evaluation dashboard). The production operations layer—access-scoped `query_cache`, token/cost & security telemetry (`query_events`, `audit_events`), `APScheduler` cron jobs, `ReportLab` PDF / HTML weekly digest reports with `matplotlib` charts, Admin **Reports** UI, and the `pytest` suite—was added for the **FlyRank Backend AI Engineering Intern Capstone** (*Your 10x Solution* — see [My 10x Solution - Sai Jyothi Rishitha P.md](My%2010x%20Solution%20-%20Sai%20Jyothi%20Rishitha%20P.md)).
 
 ## ✨ Features (5 Core Capstone Additions)
 
 Built on top of the base EKMS academic RAG platform, this capstone focuses on **5 core production-operations features**:
 
 1. **Access-Scoped Answer Cache (`query_cache`)**: Normalizes questions (lowercase, trim, whitespace collapse) and keys them by SHA-256 of `(version, role + department + filter scope, question)` with configurable TTL (`CACHE_TTL_HOURS=24`) and automatic invalidation when cited documents are updated, reprocessed, or deleted.
-2. **Per-Query Telemetry & Security Audit Logging (`query_events` & `audit_events`)**: Records cache hit/miss, latency, source count, low-confidence flag, and coarse error type on every `/ask` request, logs HTTP 401/403 rejections and document lifecycle actions with actor attribution, and enforces real department-level chunk filtering (`is_chunk_permitted`).
-3. **Weekly Metrics Aggregation & Knowledge Gap Detection (`digest_metrics_service.py`)**: Computes 7-day vs. previous-7-day metrics in plain Python/SQL across adoption totals (no individual employee PII), unanswered/low-confidence & thumbs-down knowledge gaps with suggested actions, quality threshold flags, cache time-saved assumptions, 90-day stale/failed documents, and security events.
-4. **Scheduled HTML/PDF Digest, Daily Alerts & Delivery (`report_generator.py`, `scheduler_service.py`)**: Runs `APScheduler` cron jobs inside FastAPI with `job_runs` per-week/day idempotency (preventing duplicate sends), generates Gemini executive summaries (with deterministic fallback) + headless `matplotlib` trend charts + `ReportLab` PDF & HTML reports, and optionally sends via SMTP/Resend email & Slack/Discord webhooks.
+2. **Per-Query Token/Cost Telemetry & RBAC Enforcement (`query_events`)**: Records cache hit/miss, latency, `tokens_in`, `tokens_out`, `estimated_cost_usd`, source count, low-confidence flag, and coarse error type on every `/ask` request, paired with real department-level chunk filtering (`is_chunk_permitted`).
+3. **Weekly Metrics Aggregation & Knowledge Gap Detection (`digest_metrics_service.py`)**: Computes 7-day vs. previous-7-day metrics in plain Python/SQL across adoption totals (no individual employee PII), unanswered/low-confidence & thumbs-down knowledge gaps with suggested actions, quality threshold flags, cache time-saved assumptions, and 90-day stale/failed documents.
+4. **Scheduled Weekly HTML/PDF Digest (`report_generator.py`, `scheduler_service.py`)**: Runs `APScheduler` cron jobs inside FastAPI with `job_runs` per-week idempotency (preventing duplicate sends), generating Gemini executive summaries (with deterministic fallback) + headless `matplotlib` trend charts + `ReportLab` PDF & self-contained HTML reports.
 5. **Admin Weekly Digest Reports Tab & History UI (`ReportsPage.jsx`, `/api/admin/reports`)**: Admin-only API and React UI showing live scheduler status, archived report highlights, sandboxed HTML preview modal, PDF/HTML download, `job_runs` history, and manual **Run Now** / **Run Past Week** / **Regenerate (No Email)** triggers.
+
+> **Extras:** Security & document lifecycle audit log (`audit_events` for HTTP 401/403 and uploads/updates/deletes), lightweight daily threshold alerts, and optional SMTP/Resend email & Slack/Discord webhook delivery.
 
 ## 📸 Screenshots
 
@@ -99,7 +101,7 @@ flowchart LR
 | Concept | Where It Lives in the Code |
 | --- | --- |
 | **API endpoints** | [`backend/app/routers/`](backend/app/routers) (`chat.py`, `documents.py`, `metrics.py`, `reports.py`, etc.) with Pydantic validation & HTTP status codes |
-| **Database** | [`supabase/migrations/`](supabase/migrations) (`001`–`012`: `documents`, `chat_messages`, `query_cache`, `query_events`, `audit_events`, `reports`, `job_runs`) |
+| **Database** | [`supabase/migrations/`](supabase/migrations) (`001`–`013` + `all_migrations.sql`: `documents`, `chat_messages`, `query_cache`, `query_events`, `audit_events`, `reports`, `job_runs`) |
 | **Authentication** | [`backend/app/middleware/auth.py`](backend/app/middleware/auth.py) & [`audit_service.py`](backend/app/services/audit_service.py) (JWT auth, `require_admin`, RBAC chunk filtering, 401/403 audit log) |
 | **Background / cron jobs** | [`scheduler_service.py`](backend/app/services/scheduler_service.py), [`digest_job_service.py`](backend/app/services/digest_job_service.py), & FastAPI `BackgroundTasks` in [`chat.py`](backend/app/routers/chat.py) |
 | **Reporting (PDF & email)** | [`report_generator.py`](backend/app/services/report_generator.py) & [`report_delivery_service.py`](backend/app/services/report_delivery_service.py) (ReportLab PDF, HTML, Matplotlib charts, SMTP/Resend) |
@@ -125,55 +127,35 @@ Live numbers from the admin **AI Evaluation Metrics** dashboard as of **25 Octob
 > [!NOTE]
 > These scores depend on the documents you upload, so your numbers will differ.
 
-## 🚀 Getting Started
+## 🚀 Getting Started (Clean Machine)
 
-**Prerequisites:** Python 3.11+, Node.js 18+, a Supabase project, and a Gemini API key.
+**Prerequisites:** Python 3.11+, Node.js 18+, and free-tier **Supabase** + **Google Gemini** accounts (both are `$0` with no credit card required).
 
-**1. Database.** Run `supabase/migrations/001` through `012` in order in the Supabase SQL editor (`009`–`012` add `query_cache`, `query_events`, `audit_events`, `documents.updated_at`, `reports`, and `job_runs`).
-
-**2. Environment variables.** Copy [`backend/.env.example`](backend/.env.example) to `backend/.env` and fill in your credentials:
+**1. Database & Environment Variables.**
+- Paste [`supabase/all_migrations.sql`](supabase/all_migrations.sql) once into the Supabase SQL Editor and run it (applies migrations `001`–`013` in order).
+- Copy [`backend/.env.example`](backend/.env.example) → `backend/.env` and [`frontend/.env.example`](frontend/.env.example) → `frontend/.env`, then fill in your Supabase and Gemini keys:
 
 `backend/.env`
 ```env
-# Required
+# Required (free tier, no credit card)
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 SUPABASE_JWT_SECRET=...
 GEMINI_API_KEY=...
 
-# Answer cache (optional overrides)
+# Enables "Instant Demo" buttons locally; set to "production" when deployed
+ENVIRONMENT=development
+
+# Answer cache & LLM cost tracking (optional overrides)
 CACHE_ENABLED=true
 CACHE_TTL_HOURS=24
-
-# Weekly digest & threshold alerts (optional overrides)
 MINUTES_SAVED_PER_QUERY=5
-DIGEST_MIN_FAITHFULNESS=0.70
-DIGEST_MIN_PRECISION_AT_K=0.50
-DIGEST_MAX_ERROR_RATE=0.05
-DIGEST_MIN_CITATION_RATE=0.80
-DIGEST_STALE_DOCUMENT_DAYS=90
-REPORTS_OUTPUT_DIR=generated_reports
-APP_BASE_URL=http://localhost:5173
-
-# Scheduler (5-field cron)
 SCHEDULER_ENABLED=true
-SCHEDULER_TIMEZONE=UTC
 WEEKLY_DIGEST_CRON=0 8 * * mon
-DAILY_ALERT_ENABLED=true
-DAILY_ALERT_CRON=0 9 * * *
-
-# Optional delivery (leave blank to save reports locally/in DB without sending)
-REPORT_RECIPIENT_EMAILS=
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_USERNAME=
-SMTP_PASSWORD=
-SMTP_USE_TLS=true
-SMTP_FROM_EMAIL=
-RESEND_API_KEY=
-WEBHOOK_URL=
 ```
+
+*(See [`backend/.env.example`](backend/.env.example) for optional SMTP/Resend, Slack/Discord `WEBHOOK_URL`, and threshold alert overrides.)*
 
 `frontend/.env`
 ```env
@@ -181,37 +163,28 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=...
 ```
 
-**3. Backend**
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8008 --reload
-```
-
-**4. Frontend**
-```bash
-cd frontend
-npm install
-npm run dev   # http://localhost:5173
-```
-
 > [!NOTE]
-> The Vite dev server proxies `/api` to port `8008`. If you use `docker-compose up -d --build` instead (backend on `8000`, ChromaDB on `8001`), update the proxy target in `frontend/vite.config.js`.
+> **Auth Security:** The **Instant Demo** login buttons are enabled **only** when `ENVIRONMENT=development`. In `production`, all protected routes verify a real Supabase HS256 JWT (`auth.py`) and enforce `require_admin`.
 
-**5. Seed demo data (optional on a fresh database).**
-```bash
-cd backend
-python seed_demo.py
+**2. Start Everything (One Command).**
+```powershell
+# Windows (PowerShell): creates .venv, installs deps, seeds demo data, starts backend (:8008) & frontend (:5173)
+.\run.ps1
 ```
-This populates two sample policy documents, demo query telemetry across 2 weeks, and audit events (only when your database has no query history yet). Or sign in as an admin, open **Documents**, and upload your own PDFs, DOCX, TXT, or images.
+```bash
+# macOS / Linux
+chmod +x run.sh && ./run.sh
+```
+
+*(Alternative: `docker-compose up -d --build` starts the backend on ports `8000` and `8008` + ChromaDB on `8001` out of the box.)*
 
 ## ⏱️ 5-Minute Demo Path
 
-1. Open `http://localhost:5173` and click **Instant Demo -> Admin** (available when `ENVIRONMENT=development`).
-2. Open **Ask AI**, ask *"What is the annual leave policy?"*, then ask it a second time—the second response returns from `query_cache` (`cached: true`) without calling Gemini again.
+1. Open `http://localhost:5173` and click **Instant Demo -> Admin** (`ENVIRONMENT=development`).
+2. Open **Ask AI**, ask *"What is the annual leave policy?"*, then ask it a second time—the second response returns from `query_cache` (`cached: true`, `$0` token cost) without calling Gemini again.
 3. Open **AI Metrics** (`/admin/metrics`) to inspect Precision@K, Faithfulness, latency, and throughput.
 4. Open **Reports** (`/admin/reports`), click **Run Now** (or **Run Past Week** for historical query data), then click **View** to inspect the HTML digest and **PDF** to download the ReportLab PDF.
-5. *(10x impact)* Repeated cached answers drop from multi-second LLM calls (~4–6 s) to ~20 ms, and weekly operations reporting goes from hours of manual log review to a single scheduled/one-click digest.
+5. *(10x impact)* Measured repeat cached queries drop from **4,370 ms** (53-query uncached dashboard average) to **~20 ms** (**~218x faster**); time-saved estimates use an explicit `MINUTES_SAVED_PER_QUERY=5` assumption, and weekly reporting replaces manual log compilation with a scheduled/one-click digest.
 
 ## 📅 Weekly Operations Digest & How to Trigger
 
@@ -251,8 +224,10 @@ backend/
   evals/        Offline evaluation runner & golden dataset
   seed_demo.py  One-command demo data seeder for fresh databases
 frontend/       React SPA (pages, components, context)
-supabase/       SQL migrations (001-012)
+supabase/       SQL migrations (001-013 + all_migrations.sql)
 docs/           Screenshots & sample generated PDF report
+run.ps1         One-command Windows setup & launcher
+run.sh          One-command macOS/Linux setup & launcher
 ```
 
 ## 🔮 Future Ideas

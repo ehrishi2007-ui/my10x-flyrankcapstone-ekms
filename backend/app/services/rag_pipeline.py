@@ -22,6 +22,25 @@ Always cite your sources using the format [Document Name, Page X] when referenci
 Keep your answers clear, concise, structured, and professional. Avoid unnecessary wordiness."""
 
 _PUBLIC_DEPARTMENTS = ("All", "General")
+# Public Gemini Flash-Lite pricing reference (USD per 1M tokens)
+_INPUT_COST_PER_1M = 0.075
+_OUTPUT_COST_PER_1M = 0.30
+
+
+def _extract_token_usage(response) -> Dict[str, Any]:
+    """Extract input/output tokens from LangChain AIMessage and estimate USD cost."""
+    meta = getattr(response, "usage_metadata", None)
+    if not meta and hasattr(response, "response_metadata"):
+        meta = (response.response_metadata or {}).get("usage_metadata")
+    meta = meta or {}
+    tokens_in = int(meta.get("input_tokens") or meta.get("prompt_token_count") or 0)
+    tokens_out = int(meta.get("output_tokens") or meta.get("candidates_token_count") or 0)
+    est_cost = round((tokens_in * _INPUT_COST_PER_1M + tokens_out * _OUTPUT_COST_PER_1M) / 1_000_000, 6)
+    return {
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "estimated_cost_usd": est_cost,
+    }
 
 
 def _as_list(value) -> List[str]:
@@ -281,12 +300,17 @@ class RAGPipeline:
                 answer_text = str(raw_content)
                 
             response_time_ms = int((time.time() - start_time) * 1000)
-            logger.info(f"LangChain RAG pipeline finished in {response_time_ms}ms with {len(sources)} sources.")
+            usage = _extract_token_usage(response)
+            logger.info(
+                f"LangChain RAG pipeline finished in {response_time_ms}ms with {len(sources)} sources "
+                f"(tokens={usage['tokens_in']}+{usage['tokens_out']}, est_cost=${usage['estimated_cost_usd']:.6f})."
+            )
 
             return {
                 "answer": answer_text,
                 "sources": sources,
                 "response_time_ms": response_time_ms,
+                "usage": usage,
                 "_metrics_data": {
                     "candidate_docs_with_scores": candidate_docs_with_scores,
                     "retrieved_docs_with_scores": retrieved_docs_with_scores,
