@@ -21,16 +21,15 @@ EKMS lets you upload your own PDFs, scanned documents, Word files, and images an
 
 > **Project Origin & Capstone Submission:** EKMS originally started as an academic project (core Hybrid RAG Q&A, multi-modal Vision OCR ingestion, RBAC, and evaluation dashboard). The production operations layer—access-scoped `query_cache`, per-query & security audit logging (`query_events`, `audit_events`), `APScheduler` cron jobs, `ReportLab` PDF / HTML weekly digest reports with `matplotlib` charts, daily threshold alerts, Admin **Reports** UI, and the 58-test `pytest` suite—was added for the **FlyRank Backend AI Engineering Intern Capstone** (*Your 10x Solution* — see [My 10x Solution - Sai Jyothi Rishitha .P.md](My%2010x%20Solution%20-%20Sai%20Jyothi%20Rishitha%20.P.md)).
 
-## ✨ Features
+## ✨ Features (5 Core Capstone Additions)
 
-- **Conversational Q&A**: multi-turn chat with document and page citations, bookmarks, and feedback
-- **Hybrid retrieval**: ChromaDB cosine similarity (65%) is combined with BM25 keyword scoring (35%), and chunks scoring below 0.48 are dropped
-- **Multi-modal ingestion**: digital, scanned, and hybrid PDFs, DOCX, TXT, and images (Gemini Vision OCR and figure captioning)
-- **Role-based access**: Supabase RLS, JWT middleware, and chunk-level department/role filtering
-- **Access-scoped answer cache**: Postgres-backed `query_cache` keyed by normalized question + role/department scope, configurable TTL, and automatic invalidation on document update/reprocess/delete
-- **Admin tools**: user, department, and role management, plus live AI settings (prompt, temperature, top-K, model)
-- **Evaluation dashboard**: live IR metrics, RAGAS scores, and latency for every query
-- **Weekly operations digest & alerts**: APScheduler-driven idempotent weekly HTML/PDF reports (ReportLab + matplotlib charts + Gemini executive summary), optional SMTP/Resend email & Slack/Discord webhooks, daily quality threshold alerts, and an Admin **Reports** history tab
+Built on top of the base EKMS academic RAG platform, this capstone focuses on **5 core production-operations features**:
+
+1. **Access-Scoped Answer Cache (`query_cache`)**: Normalizes questions (lowercase, trim, whitespace collapse) and keys them by SHA-256 of `(version, role + department + filter scope, question)` with configurable TTL (`CACHE_TTL_HOURS=24`) and automatic invalidation when cited documents are updated, reprocessed, or deleted.
+2. **Per-Query Telemetry & Security Audit Logging (`query_events` & `audit_events`)**: Records cache hit/miss, latency, source count, low-confidence flag, and coarse error type on every `/ask` request, logs HTTP 401/403 rejections and document lifecycle actions with actor attribution, and enforces real department-level chunk filtering (`is_chunk_permitted`).
+3. **Weekly Metrics Aggregation & Knowledge Gap Detection (`digest_metrics_service.py`)**: Computes 7-day vs. previous-7-day metrics in plain Python/SQL across adoption totals (no individual employee PII), unanswered/low-confidence & thumbs-down knowledge gaps with suggested actions, quality threshold flags, cache time-saved assumptions, 90-day stale/failed documents, and security events.
+4. **Scheduled HTML/PDF Digest, Daily Alerts & Delivery (`report_generator.py`, `scheduler_service.py`)**: Runs `APScheduler` cron jobs inside FastAPI with `job_runs` per-week/day idempotency (preventing duplicate sends), generates Gemini executive summaries (with deterministic fallback) + headless `matplotlib` trend charts + `ReportLab` PDF & HTML reports, and optionally sends via SMTP/Resend email & Slack/Discord webhooks.
+5. **Admin Weekly Digest Reports Tab & History UI (`ReportsPage.jsx`, `/api/admin/reports`)**: Admin-only API and React UI showing live scheduler status, archived report highlights, sandboxed HTML preview modal, PDF/HTML download, `job_runs` history, and manual **Run Now** / **Run Past Week** / **Regenerate (No Email)** triggers.
 
 ## 📸 Screenshots
 
